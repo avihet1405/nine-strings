@@ -29,29 +29,45 @@ export function walkU(w, t, speed = 1) {
   return u;
 }
 // How good is a walk? The feet must really carry it: planted feet that slide lose points, and so does hanging in the air.
-export function scoreWalk(st, w, T = 6) {
-  st.reset(); let slip = 0, air = 0, steps = 0, up = 0, lift = 0, lag = 0, n = 0, on = [1, 1], prev = null, bob = 0, hz = 0;
-  while (st.t < T) {
-    st.step(walkU(w, st.t)); if (st.t < 1.2) continue; n++;
-    const L = foot(st, 'shinL'), R = foot(st, 'shinR'), h = st.pos('hips'); up += st.up('chest') * st.up('head'); hz += h[2];
-    const gl = L[2] < .012, gr = R[2] < .012; if (!gl && !gr) air++;
-    if (prev) { if (gl) slip += Math.hypot(L[0] - prev[0][0], L[1] - prev[0][1]); if (gr) slip += Math.hypot(R[0] - prev[1][0], R[1] - prev[1][1]); }
-    if (gl && !on[0] && L[0] > R[0] + .015) steps++; if (gr && !on[1] && R[0] > L[0] + .015) steps++; on = [gl, gr]; prev = [L, R]; lift += Math.max(L[2], R[2]);
-    lag += Math.abs(h[0] - st.pos('bar')[0]) ;
+// The judge is the same for the robot and for a person who plays.
+export class Judge {
+  constructor(st, x0 = 0) { Object.assign(this, { st, x0, t: 0, slip: 0, air: 0, steps: 0, up: 0, lag: 0, hz: 0, n: 0, on: [1, 1], prev: null }); }
+  see(dt) {
+    const { st } = this; this.t += dt; if (this.t < 1.2) return; this.n++;
+    const L = foot(st, 'shinL'), R = foot(st, 'shinR'), h = st.pos('hips'); this.up += st.up('chest') * st.up('head'); this.hz += h[2];
+    const gl = L[2] < .012, gr = R[2] < .012; if (!gl && !gr) this.air++;
+    if (this.prev) { const [l, r] = this.prev; if (gl) this.slip += Math.hypot(L[0] - l[0], L[1] - l[1]); if (gr) this.slip += Math.hypot(R[0] - r[0], R[1] - r[1]); }
+    if (gl && !this.on[0] && L[0] > R[0] + .015) this.steps++; if (gr && !this.on[1] && R[0] > L[0] + .015) this.steps++; this.on = [gl, gr]; this.prev = [L, R];
+    this.lag += Math.abs(h[0] - st.pos('bar')[0]);
   }
-  const x = st.pos('hips')[0], dist = x, S = { dist, slip, air: air / n, steps, up: up / n, lag: lag / n, hips: hz / n };
-  if (!isFinite(dist)) return { score: -99, ...S };
-  S.score = 4 * Math.min(dist, 1.1) - 2.2 * slip - 2.5 * S.air + .16 * Math.min(steps, 14) + 1.5 * S.up - 2 * S.lag - 8 * Math.max(0, .275 - S.hips); return S;
+  result() {
+    const n = Math.max(1, this.n), S = { dist: this.st.pos('hips')[0] - this.x0, slip: this.slip, air: this.air / n, steps: this.steps, up: this.up / n, lag: this.lag / n, hips: this.hz / n };
+    if (!isFinite(S.dist)) return { score: -99, ...S };
+    S.score = 4 * Math.min(S.dist, 1.1) - 2.2 * S.slip - 2.5 * S.air + .16 * Math.min(S.steps, 14) + 1.5 * S.up - 2 * S.lag - 8 * Math.max(0, .275 - S.hips); return S;
+  }
+}
+export const TIME = 6;
+export function scoreWalk(st, w, T = TIME) { st.reset(); const J = new Judge(st); while (st.t < T) { st.step(walkU(w, st.t)); J.see(DT * SUB); } return J.result(); }
+// A person holds two keys, one for each knee string. The hand moves on only while a knee is up.
+export class Player {
+  constructor(o = {}) { Object.assign(this, { x: 0, v: 0, kl: 0, kr: 0, lift: .096, speed: .25, rise: 16, base: -.07, arm: .05, ...o }); }
+  u(l, r, dt) {
+    const k = Math.min(1, dt * this.rise), b = this.base; this.kl += ((l ? 1 : 0) - this.kl) * k; this.kr += ((r ? 1 : 0) - this.kr) * k;
+    const go = l !== r && (l || r) ? this.speed : 0; this.v += (go - this.v) * Math.min(1, dt * 7); this.x += this.v * dt;
+    return [this.x, 0, 0, b, b, b, b, b, b + this.arm * this.kr, b + this.arm * this.kl, b + this.lift * this.kl, b + this.lift * this.kr];
+  }
 }
 export function foot(st, n) { const i = st.b[n] * 3, a = st.b[n] * 9, X = st.d.xpos, M = st.d.xmat, p = [.018, 0, -.134]; return [0, 1, 2].map(k => X[i + k] + M[a + 3 * k] * p[0] + M[a + 3 * k + 1] * p[1] + M[a + 3 * k + 2] * p[2]); }
 // Try many, keep the best few, try again near those (the cross-entropy method).
 export class Learner {
-  constructor(w0, sig0, { pop = 48, keep = 10, rnd = Math.random } = {}) { Object.assign(this, { mu: [...w0], sig: [...sig0], sig0, pop, keep, rnd, g: 0, best: { score: -1e9 } }); }
+  constructor(w0, sig0, { pop = 48, keep = 10, rnd = Math.random, also = [] } = {}) { Object.assign(this, { also, mu: [...w0], sig: [...sig0], sig0, pop, keep, rnd, g: 0, best: { score: -1e9 } }); }
   n() { return Math.sqrt(-2 * Math.log(1 - this.rnd())) * Math.cos(6.28318 * this.rnd()); }
-  ask() { return Array.from({ length: this.pop }, (_, i) => i === 0 && this.best.w ? this.best.w : i === 1 ? [...this.mu] : this.mu.map((m, j) => m + this.sig[j] * this.n())); }
+  ask() { return Array.from({ length: this.pop }, (_, i) => i === 0 && this.best.w ? this.best.w : i === 1 ? [...this.mu] : this.g === 0 && this.also[i - 2] ? [...this.also[i - 2]] : this.mu.map((m, j) => m + this.sig[j] * this.n())); }
   tell(all) { const { keep, sig0 } = this, e = [...all].sort((a, b) => b.score - a.score).slice(0, keep); this.mu = this.mu.map((_, j) => e.reduce((a, r) => a + r.w[j], 0) / keep); this.sig = this.sig.map((s, j) => Math.max(sig0[j] * .06, .75 * Math.sqrt(e.reduce((a, r) => a + (r.w[j] - this.mu[j]) ** 2, 0) / keep) + .23 * s)); if (e[0].score > this.best.score) this.best = e[0]; this.g++; return this.best; }
 }
 export function* learn(st, w0, sig0, score, { gens = 60, ...o } = {}) { const L = new Learner(w0, sig0, o); while (L.g < gens) { L.tell(L.ask().map(w => ({ ...score(st, w), w }))); yield { g: L.g - 1, best: L.best }; } }
 // Knowing nothing: hold the puppet still, and try things around that.
 export const ZERO = [-.055, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .9, .03, 0, 0, 0, 0, 0, 0, 0];
 export const ZSIG = [.02, .02, .02, .06, 1.6, .03, .05, 1.6, .025, 1.6, .015, 1.6, .35, .12, .02, .02, 1.6, .002, .002, .002, .002];
+// What the robot can see of a person's go: how fast they changed legs and how fast she moved. Written as a walk of its own.
+export function copyWalk({ pace, speed }) { const w = [...ZERO]; w[0] = -.07; w[3] = .1; w[6] = .05; w[7] = Math.PI / 2; w[12] = Math.min(2.2, Math.max(.5, pace)); w[13] = speed; return w; }

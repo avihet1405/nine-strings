@@ -17,6 +17,12 @@ She is made of wood and has no motors. A robot hand holds her by nine strings, a
 - A walk is 17 numbers, plus 4 that let left and right differ. The score rewards distance and real steps. It takes points away when a planted foot slides, when both feet are in the air, and when she leans.
 - The gestures (wave, bow and so on) are not learned. They are short hand-written lists of string heights, played through the same physics.
 
+## Your turn
+
+Press **Your turn** and walk her yourself: hold one knee string, then the other, for six seconds. You are scored by the same rule as the robot's own tries.
+
+If you beat it, let it practise. It takes two things from your go, how fast you changed legs and how fast she moved, writes them as a walk, and searches near that. In six test runs this found a better walk than searching again near its own in four, and 6.64 against 6.36 on average. `test/player.mjs` and `test/rival.mjs` have the measurements.
+
 ## What a cut costs
 
 Three runs, each learned from zero. Score with all nine strings: 7.4, 7.3, 6.4.
