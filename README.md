@@ -17,6 +17,24 @@ She is made of wood and has no motors. A robot hand holds her by nine strings, a
 - A walk is 17 numbers, plus 4 that let left and right differ. The score rewards distance and real steps. It takes points away when a planted foot slides, when both feet are in the air, and when she leans.
 - The gestures (wave, bow and so on) are not learned. They are short hand-written lists of string heights, played through the same physics.
 
+## What a cut costs
+
+Three runs, each learned from zero. Score with all nine strings: 7.4, 7.3, 6.4.
+
+| String cut | Old walk without it | After relearning |
+|---|---|---|
+| left head | 6.8, 6.3, 3.7 | 7.2, 6.9, 6.6 |
+| right head | 6.5, 6.3, 5.2 | 7.1, 6.9, 6.5 |
+| left shoulder | 7.4, 7.3, 6.4 | 7.5, 7.4, 6.4 |
+| right shoulder | 7.4, 7.3, 6.2 | 7.5, 7.3, 6.4 |
+| back | 7.4, 7.3, 6.4 | 7.5, 7.4, 6.6 |
+| left hand | 7.4, 7.3, 5.8 | 7.5, 7.3, 6.7 |
+| right hand | 7.4, 7.2, 5.4 | 7.5, 7.4, 6.7 |
+| left knee | 5.2, 5.1, 5.0 | 6.0, 5.9, 6.4 |
+| right knee | 4.4, 5.2, 4.2 | 5.4, 6.0, 6.2 |
+
+The knees matter most. The shoulders and the back hardly matter.
+
 ## Build and test
 
     npm install
