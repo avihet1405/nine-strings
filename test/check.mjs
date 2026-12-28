@@ -1,0 +1,10 @@
+// What must stay true: strings only pull, nothing else holds her up, a cut string does nothing, and learning from zero works.
+import load from '@mujoco/mujoco'; import { Stage, Learner, scoreWalk, ZERO, ZSIG } from '../src/robot.js'; import { STRINGS } from '../src/puppet.js'; import { ACTS, actU, actEnd } from '../src/acts.js';
+const mj = await load(), st = new Stage(mj); let bad = 0; const ok = (n, c, x = '') => { console.log((c ? 'ok   ' : 'FAIL ') + n, x); if (!c) bad++; }; const rest = actU([[0, {}]], 0), run = (u, s) => { for (let i = 0; i < s / .02; i++) st.step(u); };
+ok('12 motors: 3 for the hand, 9 for the strings, none in the puppet', st.m.nu === 12);
+run(rest, 3); ok('nine strings hold her upright', st.up('chest') > .97 && st.up('head') > .97, st.up('chest').toFixed(3));
+st.cut([...STRINGS]); run(rest, 3); ok('with every string cut she falls down', st.pos('head')[2] < .3, 'head at ' + st.pos('head')[2].toFixed(2) + ' m'); st.cut([]); run(rest, 4); ok('mended, the hand lifts her up again', st.up('chest') > .95 && st.pos('head')[2] > .44, st.pos('head')[2].toFixed(2));
+for (const [n, k] of Object.entries(ACTS)) { st.reset(); run(rest, 1); const s = st.t; while (st.t - s < actEnd(k) + 1) st.step(actU(k, st.t - s)); ok('after "' + n + '" she stands again', st.up('chest') > .97 && Math.abs(st.pos('head')[2] - .48) < .03); }
+{ st.reset(); const u = [...rest]; run(rest, 1); u[2] = -1.1; run(u, 4); const f = st.fwd('chest'), a = Math.atan2(f[1], f[0]); ok('turning the hand turns her', a < -.6 && a > -1.2, 'hand -1.10 rad, chest ' + a.toFixed(2)); }
+let s = 11; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; const L = new Learner(ZERO, ZSIG, { rnd }), zero = scoreWalk(st, ZERO); while (L.g < 10) L.tell(L.ask().map(w => ({ ...scoreWalk(st, w), w }))); ok('480 tries from nothing give a walk', L.best.steps >= 8 && L.best.dist > .8, `${zero.steps} steps before, ${L.best.steps} after, ${L.best.dist.toFixed(2)} m`);
+process.exit(bad ? 1 : 0);

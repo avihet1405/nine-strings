@@ -1,0 +1,5 @@
+// Cut each string in turn: how is the old walk without it, and how good is the new one? Same numbers as the page uses.
+import load from '@mujoco/mujoco'; import { Stage, Learner, scoreWalk, ZERO, ZSIG, HURT } from '../src/robot.js'; import { STRINGS } from '../src/puppet.js';
+const mj = await load(), st = new Stage(mj); let s = +(process.argv[2] || 11); const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; const go = (w, g, rounds) => { const L = new Learner(w, g, { rnd }); while (L.g < rounds) L.tell(L.ask().map(w => ({ ...scoreWalk(st, w), w }))); return L.best; };
+const f = r => `score ${r.score.toFixed(1)}, ${r.steps} steps, ${r.dist.toFixed(2)} m, feet slid ${r.slip.toFixed(2)} m`; const W = go(ZERO, ZSIG, 26); console.log('seed', process.argv[2] || 11, '\nall nine:', f(W));
+for (const n of [...STRINGS, 'headL+kneeR', 'handL+handR+seat']) { st.cut([]); st.reset(); st.slack = {}; st.cut(n.split('+')); const a = scoreWalk(st, W.w), b = go(W.w, HURT, 22); console.log(n.padEnd(17), 'old walk:', f(a), ' | relearned:', f(b)); }
